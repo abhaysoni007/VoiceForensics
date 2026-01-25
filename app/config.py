@@ -22,12 +22,12 @@ class AudioConfig(BaseModel):
 
 
 class FeatureConfig(BaseModel):
-    """Feature extraction configuration."""
-    n_mels: int = Field(default=128, description="Number of mel bands")
-    n_fft: int = Field(default=2048, description="FFT window size")
+    """Feature extraction configuration - optimized for low memory (512MB limit)."""
+    n_mels: int = Field(default=64, description="Number of mel bands (reduced for memory)")
+    n_fft: int = Field(default=1024, description="FFT window size (reduced for memory)")
     hop_length: int = Field(default=512, description="Hop length for STFT")
-    n_mfcc: int = Field(default=20, description="Number of MFCCs")
-    n_cqcc: int = Field(default=20, description="Number of CQCCs")
+    n_mfcc: int = Field(default=13, description="Number of MFCCs (reduced)")
+    n_cqcc: int = Field(default=13, description="Number of CQCCs (reduced)")
 
 
 class DetectionConfig(BaseModel):

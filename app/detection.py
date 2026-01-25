@@ -513,8 +513,11 @@ class Tier3MLDetector(DetectionTier):
         scores = []
         
         # Feature 1: Mel spectrogram statistics (simulated CNN analysis)
-        if len(features.mel_spectrogram) > 0:
-            mel_flatness = np.mean(np.std(features.mel_spectrogram, axis=1))
+        # mel_spectrogram is now [mean, std] summary for memory efficiency
+        if len(features.mel_spectrogram) >= 2:
+            mel_mean = features.mel_spectrogram[0]
+            mel_std = features.mel_spectrogram[1]
+            mel_flatness = float(mel_std)  # Use std as flatness proxy
             # Lower variance in mel bands suggests AI generation
             mel_score = 1.0 / (1.0 + np.exp(-(15 - mel_flatness) / 3))
             scores.append(("mel_analysis", mel_score, 0.3))

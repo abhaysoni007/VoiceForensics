@@ -115,9 +115,10 @@ class FeatureExtractor:
         sr: int, 
         features: ExtractedFeatures
     ) -> None:
-        """Extract spectral domain features."""
+        """Extract spectral domain features (memory-optimized)."""
         try:
-            # Mel spectrogram
+            # Skip storing full mel spectrogram to save memory
+            # Just compute statistics we need
             mel_spec = librosa.feature.melspectrogram(
                 y=waveform,
                 sr=sr,
@@ -125,7 +126,9 @@ class FeatureExtractor:
                 n_fft=self.config.n_fft,
                 hop_length=self.config.hop_length
             )
-            features.mel_spectrogram = librosa.power_to_db(mel_spec, ref=np.max)
+            # Store only a small summary, not the full spectrogram
+            features.mel_spectrogram = np.array([np.mean(mel_spec), np.std(mel_spec)], dtype=np.float32)
+            del mel_spec  # Free memory immediately
             
             # Spectral flatness (Wiener entropy)
             # AI voices tend to have lower spectral flatness (more tonal)
@@ -135,6 +138,7 @@ class FeatureExtractor:
                 hop_length=self.config.hop_length
             )
             features.spectral_flatness = float(np.mean(flatness))
+            del flatness
             
             # Spectral centroid
             centroid = librosa.feature.spectral_centroid(
@@ -145,6 +149,7 @@ class FeatureExtractor:
             )
             features.spectral_centroid_mean = float(np.mean(centroid))
             features.spectral_centroid_std = float(np.std(centroid))
+            del centroid
             
             # Spectral bandwidth
             bandwidth = librosa.feature.spectral_bandwidth(
@@ -154,6 +159,7 @@ class FeatureExtractor:
                 hop_length=self.config.hop_length
             )
             features.spectral_bandwidth_mean = float(np.mean(bandwidth))
+            del bandwidth
             
             # Spectral rolloff
             rolloff = librosa.feature.spectral_rolloff(
@@ -163,6 +169,7 @@ class FeatureExtractor:
                 hop_length=self.config.hop_length
             )
             features.spectral_rolloff_mean = float(np.mean(rolloff))
+            del rolloff
             
             logger.debug("Spectral features extracted successfully")
             
@@ -177,7 +184,7 @@ class FeatureExtractor:
         features: ExtractedFeatures
     ) -> None:
         """
-        Extract Constant-Q Cepstral Coefficients (CQCC).
+        Extract Constant-Q Cepstral Coefficients (CQCC) - memory optimized.
         CQCCs are effective for detecting synthetic speech.
         """
         try:
@@ -186,9 +193,9 @@ class FeatureExtractor:
             fmax = sr / 2 * 0.9  # 90% of Nyquist
             fmin = librosa.note_to_hz('C2')  # ~65 Hz
             
-            # Calculate bins dynamically
+            # Calculate bins dynamically - reduced for memory
             n_octaves = int(np.log2(fmax / fmin))
-            n_bins = min(n_octaves * 12, self.config.n_cqcc * 6)
+            n_bins = min(n_octaves * 12, self.config.n_cqcc * 4)
             
             # Compute CQT (Constant-Q Transform)
             cqt = np.abs(librosa.cqt(
@@ -202,14 +209,18 @@ class FeatureExtractor:
             
             # Convert to log scale
             cqt_db = librosa.amplitude_to_db(cqt, ref=np.max)
+            del cqt  # Free memory
             
             # Apply DCT to get cepstral coefficients
             from scipy.fftpack import dct
             cqcc = dct(cqt_db, axis=0, type=2, norm='ortho')[:self.config.n_cqcc]
+            del cqt_db  # Free memory
             
-            features.cqcc = cqcc
-            features.cqcc_mean = np.mean(cqcc, axis=1)
-            features.cqcc_std = np.std(cqcc, axis=1)
+            # Store only statistics, not full array
+            features.cqcc = np.array([])  # Don't store full array
+            features.cqcc_mean = np.mean(cqcc, axis=1).astype(np.float32)
+            features.cqcc_std = np.std(cqcc, axis=1).astype(np.float32)
+            del cqcc
             
             logger.debug("CQCC features extracted successfully")
             

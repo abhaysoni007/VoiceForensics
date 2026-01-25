@@ -84,14 +84,20 @@ class AudioPreprocessor:
         # Step 2: Load and convert audio
         waveform, original_sr = self._load_audio(audio_bytes)
         
-        # Step 2.5: Limit to first 30 seconds for faster processing
-        max_samples = original_sr * 30
+        # Free the audio bytes immediately to save memory
+        del audio_bytes
+        
+        # Step 2.5: Limit to first 10 seconds for memory efficiency (Render 512MB limit)
+        max_samples = original_sr * 10
         if len(waveform.flatten()) > max_samples:
             if waveform.ndim == 1:
                 waveform = waveform[:max_samples]
             else:
                 waveform = waveform[:, :max_samples]
-            logger.info("Trimmed audio to 30 seconds for faster processing")
+            logger.info("Trimmed audio to 10 seconds for memory efficiency")
+        
+        # Convert to float32 to reduce memory usage by 50%
+        waveform = waveform.astype(np.float32)
         
         # Step 3: Convert to mono if needed
         waveform, was_mixed = self._ensure_mono(waveform)
