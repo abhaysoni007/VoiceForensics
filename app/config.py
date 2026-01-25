@@ -13,8 +13,8 @@ load_dotenv()
 
 
 class AudioConfig(BaseModel):
-    """Audio processing configuration."""
-    target_sample_rate: int = Field(default=16000, description="Target sample rate for analysis")
+    """Audio processing configuration - optimized for low memory."""
+    target_sample_rate: int = Field(default=8000, description="Target sample rate (reduced for memory)")
     min_duration_seconds: float = Field(default=0.5, description="Minimum audio duration")
     max_duration_seconds: float = Field(default=300.0, description="Maximum audio duration (5 min)")
     silence_threshold_db: float = Field(default=-40.0, description="Silence detection threshold")
@@ -22,12 +22,12 @@ class AudioConfig(BaseModel):
 
 
 class FeatureConfig(BaseModel):
-    """Feature extraction configuration - optimized for low memory (512MB limit)."""
-    n_mels: int = Field(default=64, description="Number of mel bands (reduced for memory)")
-    n_fft: int = Field(default=1024, description="FFT window size (reduced for memory)")
-    hop_length: int = Field(default=512, description="Hop length for STFT")
-    n_mfcc: int = Field(default=13, description="Number of MFCCs (reduced)")
-    n_cqcc: int = Field(default=13, description="Number of CQCCs (reduced)")
+    """Feature extraction configuration - aggressively optimized for 512MB limit."""
+    n_mels: int = Field(default=32, description="Number of mel bands (minimal)")
+    n_fft: int = Field(default=512, description="FFT window size (minimal)")
+    hop_length: int = Field(default=256, description="Hop length for STFT")
+    n_mfcc: int = Field(default=10, description="Number of MFCCs (minimal)")
+    n_cqcc: int = Field(default=10, description="Number of CQCCs (minimal)")
 
 
 class DetectionConfig(BaseModel):

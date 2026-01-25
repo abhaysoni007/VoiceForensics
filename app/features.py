@@ -78,23 +78,26 @@ class FeatureExtractor:
         
     def extract(self, audio: ProcessedAudio) -> ExtractedFeatures:
         """
-        Extract all features from processed audio.
+        Extract features from processed audio - optimized for low memory.
         
         Uses graceful degradation - if one feature fails,
         others are still extracted.
         """
-        logger.info("Starting feature extraction")
+        logger.info("Starting feature extraction (memory-optimized)")
         
         features = ExtractedFeatures()
         waveform = audio.waveform
         sr = audio.sample_rate
         
-        # Extract each feature group with error handling
+        # Extract only essential features for memory efficiency
+        # Skip CQCC and phase features (expensive)
         self._extract_spectral_features(waveform, sr, features)
-        self._extract_cqcc_features(waveform, sr, features)
+        # Skip CQCC - too memory intensive for Render free tier
+        # self._extract_cqcc_features(waveform, sr, features)
         self._extract_pitch_features(waveform, sr, features)
         self._extract_temporal_features(waveform, sr, features)
-        self._extract_phase_features(waveform, sr, features)
+        # Skip phase features - expensive FFT operations
+        # self._extract_phase_features(waveform, sr, features)
         self._extract_statistical_features(waveform, features)
         
         # Set overall success flag

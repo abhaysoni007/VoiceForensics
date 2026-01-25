@@ -87,14 +87,14 @@ class AudioPreprocessor:
         # Free the audio bytes immediately to save memory
         del audio_bytes
         
-        # Step 2.5: Limit to first 10 seconds for memory efficiency (Render 512MB limit)
-        max_samples = original_sr * 10
+        # Step 2.5: Limit to first 5 seconds for Render free tier (512MB limit)
+        max_samples = original_sr * 5
         if len(waveform.flatten()) > max_samples:
             if waveform.ndim == 1:
                 waveform = waveform[:max_samples]
             else:
                 waveform = waveform[:, :max_samples]
-            logger.info("Trimmed audio to 10 seconds for memory efficiency")
+            logger.info("Trimmed audio to 5 seconds for memory efficiency")
         
         # Convert to float32 to reduce memory usage by 50%
         waveform = waveform.astype(np.float32)
