@@ -84,6 +84,15 @@ class AudioPreprocessor:
         # Step 2: Load and convert audio
         waveform, original_sr = self._load_audio(audio_bytes)
         
+        # Step 2.5: Limit to first 30 seconds for faster processing
+        max_samples = original_sr * 30
+        if len(waveform.flatten()) > max_samples:
+            if waveform.ndim == 1:
+                waveform = waveform[:max_samples]
+            else:
+                waveform = waveform[:, :max_samples]
+            logger.info("Trimmed audio to 30 seconds for faster processing")
+        
         # Step 3: Convert to mono if needed
         waveform, was_mixed = self._ensure_mono(waveform)
         
@@ -217,7 +226,7 @@ class AudioPreprocessor:
                 waveform,
                 orig_sr=orig_sr,
                 target_sr=target_sr,
-                res_type='kaiser_best'  # High quality resampling
+                res_type='soxr_hq'  # Fast high-quality resampling
             )
             logger.debug("Resampled audio", from_sr=orig_sr, to_sr=target_sr)
             return resampled
