@@ -216,64 +216,82 @@ async def detect_voice(
     
     logger.info("Starting voice detection")
     
-    # Run processing in thread pool to avoid blocking
-    loop = asyncio.get_event_loop()
+    # Use asyncio timeout to prevent hanging (25 second timeout)
+    try:
+        async with asyncio.timeout(25):
+            # Run processing in thread pool to avoid blocking
+            loop = asyncio.get_event_loop()
+            
+            # Step 1: Preprocess audio
+            processed_audio = await loop.run_in_executor(
+                None,
+                audio_preprocessor.process,
+                request.audio_base64
+            )
+            
+            logger.info(
+                "Audio preprocessed",
+                duration=processed_audio.duration_seconds,
+                sample_rate=processed_audio.sample_rate
+            )
+            
+            # Step 2: Extract features
+            features = await loop.run_in_executor(
+                None,
+                feature_extractor.extract,
+                processed_audio
+            )
+            
+            # Free processed audio memory after feature extraction
+            del processed_audio.waveform
+            
+            logger.info(
+                "Features extracted",
+                success=features.extraction_success,
+                failed_features=features.failed_features
+            )
+            
+            # Step 3: Run detection tiers
+            tier_results = await loop.run_in_executor(
+                None,
+                detection_engine.run_all_tiers,
+                features
+            )
+            
+            # Step 4: Fuse results
+            fusion_result = await loop.run_in_executor(
+                None,
+                fusion_engine.fuse,
+                tier_results,
+                features,
+                5.0  # Use fixed duration since waveform is freed
+            )
+            
+            processing_time = (time.time() - start_time) * 1000
+            
+            logger.info(
+                "Detection complete",
+                classification=fusion_result.classification.value,
+                confidence=fusion_result.confidence,
+                processing_time_ms=round(processing_time, 2)
+            )
+            
+            return VoiceDetectionResponse(
+                classification=fusion_result.classification,
+                confidence=float(fusion_result.confidence)  # Ensure plain Python float
+            )
     
-    # Step 1: Preprocess audio
-    processed_audio = await loop.run_in_executor(
-        None,
-        audio_preprocessor.process,
-        request.audio_base64
-    )
-    
-    logger.info(
-        "Audio preprocessed",
-        duration=processed_audio.duration_seconds,
-        sample_rate=processed_audio.sample_rate
-    )
-    
-    # Step 2: Extract features
-    features = await loop.run_in_executor(
-        None,
-        feature_extractor.extract,
-        processed_audio
-    )
-    
-    logger.info(
-        "Features extracted",
-        success=features.extraction_success,
-        failed_features=features.failed_features
-    )
-    
-    # Step 3: Run detection tiers
-    tier_results = await loop.run_in_executor(
-        None,
-        detection_engine.run_all_tiers,
-        features
-    )
-    
-    # Step 4: Fuse results
-    fusion_result = await loop.run_in_executor(
-        None,
-        fusion_engine.fuse,
-        tier_results,
-        features,
-        processed_audio.duration_seconds
-    )
-    
-    processing_time = (time.time() - start_time) * 1000
-    
-    logger.info(
-        "Detection complete",
-        classification=fusion_result.classification.value,
-        confidence=fusion_result.confidence,
-        processing_time_ms=round(processing_time, 2)
-    )
-    
-    return VoiceDetectionResponse(
-        classification=fusion_result.classification,
-        confidence=float(fusion_result.confidence)  # Ensure plain Python float
-    )
+    except asyncio.TimeoutError:
+        processing_time = (time.time() - start_time) * 1000
+        logger.error("Request timed out", processing_time_ms=round(processing_time, 2))
+        raise HTTPException(
+            status_code=504,
+            detail={
+                "error": "REQUEST_TIMEOUT",
+                "message": "Audio processing took too long. Try with a shorter audio clip.",
+                "details": None
+            }
+        )
 
 
 # Custom OpenAPI schema

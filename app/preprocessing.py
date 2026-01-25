@@ -65,7 +65,7 @@ class AudioPreprocessor:
         
     def process(self, audio_base64: str) -> ProcessedAudio:
         """
-        Main processing pipeline.
+        Main processing pipeline - OPTIMIZED for speed.
         
         Args:
             audio_base64: Base64-encoded MP3 audio
@@ -76,47 +76,31 @@ class AudioPreprocessor:
         Raises:
             AudioProcessingError: On any processing failure
         """
-        logger.info("Starting audio preprocessing")
+        logger.info("Starting audio preprocessing (optimized)")
         
         # Step 1: Decode base64
         audio_bytes = self._decode_base64(audio_base64)
         
-        # Step 2: Load and convert audio
+        # Step 2: Load audio - now handles resampling, mono conversion, and duration limit
         waveform, original_sr = self._load_audio(audio_bytes)
         
         # Free the audio bytes immediately to save memory
         del audio_bytes
         
-        # Step 2.5: Limit to first 5 seconds for Render free tier (512MB limit)
-        max_samples = original_sr * 5
-        if len(waveform.flatten()) > max_samples:
-            if waveform.ndim == 1:
-                waveform = waveform[:max_samples]
-            else:
-                waveform = waveform[:, :max_samples]
-            logger.info("Trimmed audio to 5 seconds for memory efficiency")
-        
-        # Convert to float32 to reduce memory usage by 50%
+        # Convert to float32 to reduce memory usage
         waveform = waveform.astype(np.float32)
         
-        # Step 3: Convert to mono if needed
-        waveform, was_mixed = self._ensure_mono(waveform)
-        
-        # Step 4: Resample to target sample rate
-        if original_sr != self.target_sr:
-            waveform = self._resample(waveform, original_sr, self.target_sr)
-        
-        # Step 5: Normalize amplitude
+        # Step 3: Normalize amplitude
         waveform, was_normalized = self._normalize(waveform)
         
-        # Step 6: Trim silence
+        # Step 4: Trim silence (simplified - just leading/trailing)
         waveform, was_trimmed = self._trim_silence(waveform)
         
-        # Step 7: Validate duration
+        # Step 5: Validate duration
         duration = len(waveform) / self.target_sr
         self._validate_duration(duration)
         
-        # Step 8: Final corruption check
+        # Step 6: Final corruption check
         self._validate_audio_quality(waveform)
         
         result = ProcessedAudio(
@@ -126,7 +110,7 @@ class AudioPreprocessor:
             original_sample_rate=original_sr,
             was_normalized=was_normalized,
             silence_trimmed=was_trimmed,
-            channels_mixed=was_mixed
+            channels_mixed=True  # Always mono now
         )
         
         logger.info(
@@ -177,7 +161,7 @@ class AudioPreprocessor:
             )
     
     def _load_audio(self, audio_bytes: bytes) -> Tuple[np.ndarray, int]:
-        """Load audio from bytes, handling MP3 format."""
+        """Load audio from bytes, handling MP3 format - OPTIMIZED for speed."""
         try:
             # Create temp file for librosa to read (MP3 format per problem statement)
             with tempfile.NamedTemporaryFile(suffix='.mp3', delete=False) as tmp:
@@ -185,11 +169,13 @@ class AudioPreprocessor:
                 tmp_path = tmp.name
             
             try:
-                # Load with librosa (handles MP3 conversion internally)
+                # Load with librosa - limit duration to 5s at load time for speed
+                # This is much faster than loading full audio then trimming
                 waveform, sr = librosa.load(
                     tmp_path,
-                    sr=None,  # Keep original sample rate initially
-                    mono=False  # Keep channels for analysis
+                    sr=self.target_sr,  # Resample during load (faster)
+                    mono=True,  # Convert to mono during load (faster)
+                    duration=5.0  # Limit to 5 seconds at load time
                 )
                 
                 logger.debug("Audio loaded", sample_rate=sr, shape=waveform.shape)

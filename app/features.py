@@ -240,50 +240,48 @@ class FeatureExtractor:
         """
         Extract pitch-related features including jitter and shimmer.
         Human voices have natural micro-variations; AI voices are often too perfect.
+        OPTIMIZED: Uses faster yin instead of pyin, simplified HNR.
         """
         try:
-            # Extract fundamental frequency using pyin
-            f0, voiced_flag, voiced_probs = librosa.pyin(
-                waveform,
-                fmin=librosa.note_to_hz('C2'),  # ~65 Hz
-                fmax=librosa.note_to_hz('C7'),  # ~2093 Hz
+            # Use faster yin instead of pyin (much faster, ~10x speedup)
+            # Limit to first 2 seconds for speed
+            max_samples = min(len(waveform), sr * 2)
+            waveform_short = waveform[:max_samples]
+            
+            f0 = librosa.yin(
+                waveform_short,
+                fmin=80,  # Lower bound for human voice
+                fmax=600,  # Upper bound for most voices
                 sr=sr,
-                hop_length=self.config.hop_length
+                hop_length=self.config.hop_length * 2  # Larger hop for speed
             )
             
-            # Filter to voiced segments
-            valid_f0 = f0[~np.isnan(f0)]
+            # Filter to valid values
+            valid_f0 = f0[(f0 > 50) & (f0 < 600)]
             
-            if len(valid_f0) > 10:
+            if len(valid_f0) > 5:
                 features.pitch_mean = float(np.mean(valid_f0))
                 features.pitch_std = float(np.std(valid_f0))
                 
                 # Jitter: cycle-to-cycle pitch variation
-                # Human speech typically has jitter of 0.5-1.5%
                 pitch_diff = np.abs(np.diff(valid_f0))
-                features.pitch_jitter = float(np.mean(pitch_diff) / np.mean(valid_f0))
+                features.pitch_jitter = float(np.mean(pitch_diff) / (np.mean(valid_f0) + 1e-8))
                 
-                # Shimmer: cycle-to-cycle amplitude variation
-                # Extract amplitude envelope
-                analytic_signal = signal.hilbert(waveform)
-                amplitude_envelope = np.abs(analytic_signal)
-                
-                # Compute shimmer from amplitude variations
+                # Simplified shimmer using RMS energy instead of Hilbert transform
                 frame_length = int(sr * 0.025)  # 25ms frames
-                frames = librosa.util.frame(
-                    amplitude_envelope,
-                    frame_length=frame_length,
-                    hop_length=frame_length // 2
-                )
-                frame_amplitudes = np.mean(frames, axis=0)
+                hop = frame_length // 2
+                n_frames = (len(waveform_short) - frame_length) // hop
                 
-                if len(frame_amplitudes) > 1:
-                    amp_diff = np.abs(np.diff(frame_amplitudes))
-                    features.shimmer = float(np.mean(amp_diff) / (np.mean(frame_amplitudes) + 1e-8))
+                if n_frames > 1:
+                    frame_energies = np.array([
+                        np.sqrt(np.mean(waveform_short[i*hop:i*hop+frame_length]**2))
+                        for i in range(min(n_frames, 50))  # Limit frames for speed
+                    ])
+                    amp_diff = np.abs(np.diff(frame_energies))
+                    features.shimmer = float(np.mean(amp_diff) / (np.mean(frame_energies) + 1e-8))
                 
-                # Harmonics-to-Noise Ratio (HNR)
-                # Higher HNR = cleaner voice, AI voices often have unnaturally high HNR
-                features.harmonics_to_noise_ratio = self._compute_hnr(waveform, sr)
+                # Simplified HNR estimation (fast approximation)
+                features.harmonics_to_noise_ratio = self._compute_hnr_fast(waveform_short, sr)
                 
             else:
                 logger.warning("Insufficient voiced segments for pitch analysis")
@@ -295,41 +293,45 @@ class FeatureExtractor:
             logger.error("Pitch feature extraction failed", error=str(e))
             features.failed_features.append("pitch")
     
-    def _compute_hnr(self, waveform: np.ndarray, sr: int) -> float:
-        """Compute Harmonics-to-Noise Ratio."""
+    def _compute_hnr_fast(self, waveform: np.ndarray, sr: int) -> float:
+        """Compute Harmonics-to-Noise Ratio (fast approximation)."""
         try:
-            # Use autocorrelation method
+            # Fast HNR approximation using spectral method
+            # Sample only 10 frames for speed
             frame_length = int(sr * 0.04)  # 40ms
-            hop_length = int(sr * 0.01)  # 10ms
+            n_frames = min(10, len(waveform) // frame_length)
+            
+            if n_frames < 2:
+                return 10.0  # Default value
             
             hnr_values = []
+            step = len(waveform) // n_frames
             
-            for i in range(0, len(waveform) - frame_length, hop_length):
-                frame = waveform[i:i + frame_length]
+            for i in range(n_frames):
+                start = i * step
+                if start + frame_length > len(waveform):
+                    break
+                frame = waveform[start:start + frame_length]
                 
-                # Autocorrelation
-                autocorr = np.correlate(frame, frame, mode='full')
-                autocorr = autocorr[len(autocorr)//2:]
+                # Use FFT-based approach (faster than autocorrelation)
+                spectrum = np.abs(np.fft.rfft(frame))
                 
-                # Find peak in valid pitch range (50-500 Hz)
-                min_lag = int(sr / 500)
-                max_lag = int(sr / 50)
-                
-                if max_lag < len(autocorr):
-                    peak_region = autocorr[min_lag:max_lag]
-                    if len(peak_region) > 0:
-                        peak_val = np.max(peak_region)
-                        zero_val = autocorr[0]
-                        
-                        if zero_val > 0 and peak_val > 0:
-                            hnr = 10 * np.log10(peak_val / (zero_val - peak_val + 1e-10))
-                            if not np.isnan(hnr) and not np.isinf(hnr):
-                                hnr_values.append(hnr)
+                # Estimate harmonic energy (peaks) vs noise (valleys)
+                if len(spectrum) > 10:
+                    sorted_spec = np.sort(spectrum)
+                    # Harmonic energy: top 20% of spectrum
+                    harmonic = np.mean(sorted_spec[-len(sorted_spec)//5:])
+                    # Noise energy: bottom 50%
+                    noise = np.mean(sorted_spec[:len(sorted_spec)//2]) + 1e-10
+                    
+                    hnr = 10 * np.log10(harmonic / noise)
+                    if not np.isnan(hnr) and not np.isinf(hnr) and -20 < hnr < 40:
+                        hnr_values.append(hnr)
             
-            return float(np.mean(hnr_values)) if hnr_values else 0.0
+            return float(np.mean(hnr_values)) if hnr_values else 10.0
             
         except Exception:
-            return 0.0
+            return 10.0
     
     def _extract_temporal_features(
         self,
