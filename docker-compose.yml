@@ -1,0 +1,45 @@
+version: '3.8'
+
+services:
+  voice-detection-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: voice-forensics-api
+    ports:
+      - "8000:8000"
+    environment:
+      - DEBUG=false
+      - LOG_LEVEL=INFO
+      - API_KEYS=demo-key-12345,hackathon-eval-key,production-key-secret
+      - API_KEY_HEADER=X-API-Key
+    volumes:
+      # Mount for development (optional)
+      - ./app:/app/app:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import httpx; httpx.get('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 4G
+        reservations:
+          cpus: '0.5'
+          memory: 1G
+
+  # Optional: Redis for distributed rate limiting (future enhancement)
+  # redis:
+  #   image: redis:7-alpine
+  #   container_name: voice-forensics-redis
+  #   ports:
+  #     - "6379:6379"
+  #   restart: unless-stopped
+
+networks:
+  default:
+    name: voice-forensics-network
