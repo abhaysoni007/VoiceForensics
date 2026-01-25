@@ -38,13 +38,19 @@ class VoiceDetectionRequest(BaseModel):
     )
     audio_format: AudioFormat = Field(
         ...,
+        alias="audioFormat",
         description="Audio format: mp3"
     )
     audio_base64: str = Field(
         ...,
+        alias="audioBase64",
         description="Base64-encoded MP3 audio data",
         min_length=100,  # Minimum viable audio
     )
+    
+    model_config = {
+        "populate_by_name": True,  # Accept both snake_case and camelCase
+    }
     
     @field_validator('audio_base64')
     @classmethod
