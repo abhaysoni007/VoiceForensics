@@ -6,10 +6,13 @@ pydantic>=2.5.3
 
 # Audio processing
 librosa>=0.10.1
+resampy>=0.4.2
 soundfile>=0.12.1
 pydub>=0.25.1
 scipy>=1.12.0
 numpy>=1.26.0
+numba>=0.58.0
+audioread>=3.0.0
 
 # Machine Learning (optional - will gracefully degrade if unavailable)
 # torch>=2.1.2
