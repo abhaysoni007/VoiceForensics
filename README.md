@@ -2,6 +2,7 @@
 
 <div align="center">
 
+![CI](https://github.com/abhaysoni007/VoiceForensics/actions/workflows/ci.yml/badge.svg)
 ![Version](https://img.shields.io/badge/version-1.0.0-blue)
 ![Python](https://img.shields.io/badge/python-3.11+-green)
 ![License](https://img.shields.io/badge/license-MIT-yellow)
@@ -42,6 +43,7 @@ VoiceForensics prioritizes:
 
 ## 🏗️ System Architecture
 
+```text
 Base64 MP3
 │
 ▼
@@ -63,7 +65,7 @@ Decision Fusion
 │
 ▼
 Strict JSON Response
-
+```
 
 ---
 
@@ -72,101 +74,139 @@ Strict JSON Response
 ### Docker (Recommended)
 
 ```bash
-git clone <repository-url>
-cd voiceforensics
+git clone https://github.com/abhaysoni007/VoiceForensics.git
+cd VoiceForensics
 docker-compose up -d
+```
+
 Health check:
 
+```bash
 curl http://localhost:8000/health
-Local Development
+```
+
+### Local Development
+
+```bash
 python -m venv venv
 source venv/bin/activate   # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
-📡 API Endpoints
-Health Check
-GET /health
+```
+
+---
+
+## 📡 API Endpoints
+
+### Health Check
+
+`GET /health`
+
 Returns service status and available detection tiers.
 
-Voice Detection
-POST /detect-voice
+### Voice Detection
+
+`POST /detect-voice`
+
+```http
 X-API-Key: <api-key>
 Content-Type: application/json
+```
+
+```json
 {
   "audio_base64": "<base64-encoded-mp3>"
 }
-Response
+```
 
+Response:
+
+```json
 {
   "classification": "AI_GENERATED",
   "confidence": 0.78
 }
-✔ Schema-strict
-✔ Evaluator-safe
-✔ No undocumented fields
+```
 
-🔐 Authentication
+- ✔ Schema-strict
+- ✔ Evaluator-safe
+- ✔ No undocumented fields
+
+---
+
+## 🔐 Authentication
+
 All detection endpoints require an API key via header:
 
+```http
 X-API-Key: your-api-key
+```
+
 Keys are configurable through environment variables.
 
-🔬 Detection Strategy
+---
+
+## 🔬 Detection Strategy
+
 VoiceForensics does not rely on training data availability.
 
-Detection Layers
-Forensic Heuristics
-Detect unnatural pitch stability, pause regularity, spectral smoothing.
+### Detection Layers
 
-Statistical Analysis
-Identifies anomalies in acoustic feature distributions.
-
-Neural Inference (Optional)
-CNN + BiLSTM architecture (mocked for hackathon safety).
+- **Forensic Heuristics**: Detect unnatural pitch stability, pause regularity, spectral smoothing.
+- **Statistical Analysis**: Identifies anomalies in acoustic feature distributions.
+- **Neural Inference (Optional)**: CNN + BiLSTM architecture (mocked for hackathon safety).
 
 Decisions are fused conservatively to avoid overconfidence.
 
-🛡️ Fallback & Stability Guarantees
-The system never crashes due to model failure
+---
 
-Partial feature extraction still returns valid results
+## 🛡️ Fallback & Stability Guarantees
 
-Confidence is automatically reduced when signals disagree
-
-Default behavior favors HUMAN when uncertainty is high
+- The system never crashes due to model failure
+- Partial feature extraction still returns valid results
+- Confidence is automatically reduced when signals disagree
+- Default behavior favors `HUMAN` when uncertainty is high
 
 This ensures ethical and reliable behavior under evaluation.
 
-⚖️ Ethical Considerations
-Design Principles
-Transparency over opacity
+---
 
-Conservative confidence calibration
+## ⚖️ Ethical Considerations
 
-Graceful degradation on failure
+### Design Principles
 
-No false certainty
+- Transparency over opacity
+- Conservative confidence calibration
+- Graceful degradation on failure
+- No false certainty
 
-Intended Use
-✔ Content moderation assistance
-✔ Research & analysis
-✔ Flagging suspicious audio for review
+### Intended Use
 
-✖ Sole decision-maker in legal or punitive systems
+- ✔ Content moderation assistance
+- ✔ Research & analysis
+- ✔ Flagging suspicious audio for review
+- ✖ Sole decision-maker in legal or punitive systems
 
-🧪 Testing
+---
+
+## 🧪 Testing
+
+```bash
 pytest tests/ -v
+```
+
 All tests validate:
 
-Authentication
+- Authentication
+- Schema compliance
+- Detection stability
+- Failure handling
 
-Schema compliance
+---
 
-Detection stability
+## 📁 Project Structure
 
-Failure handling
-
-📁 Project Structure
+```text
 voiceforensics/
 ├── app/
 │   ├── main.py
@@ -180,17 +220,29 @@ voiceforensics/
 ├── docker-compose.yml
 ├── requirements.txt
 └── README.md
-🔧 Configuration
+```
+
+---
+
+## 🔧 Configuration
+
 Environment variables:
 
+```env
 API_KEYS=key1,key2
 LOG_LEVEL=INFO
 DEBUG=false
-📄 License
+```
+
+---
+
+## 📄 License
+
 MIT License
 
 <div align="center">
-Built for ethical AI evaluation
+
+Built for ethical AI evaluation  
 Hackathon-ready • Stable • Explainable
 
-</div> ```
+</div>
